@@ -1,0 +1,35 @@
+# 🚀 MES to S3 Data Pipeline (High-Performance Bridge)
+
+A robust, multi-producer ETL pipeline designed to migrate 14M+ rows from an on-premise MES Database to an AWS S3 Data Lake via Kafka and Parquet.
+
+## 📊 Pipeline Architecture
+
+
+
+```mermaid
+graph TD
+    subgraph "Local Environment (Laptop)"
+        A[(MES DB)] -- "Every 60s" --> B[04_pipeline.py]
+        B -- "SELECT > last_offset" --> C[(PostgreSQL Raw)]
+    end
+
+    subgraph "Producer Layer (Parallel Execution)"
+        C -- "Atomic Claim (5k Batch)" --> P1[Producer 1]
+        C -- "Atomic Claim (5k Batch)" --> P2[Producer 2]
+        C -- "Atomic Claim (5k Batch)" --> P3[Producer 3]
+    end
+
+    subgraph "Message Broker (Linux 179)"
+        P1 & P2 & P3 -- "UNS Payload" --> K{Kafka Broker}
+        K -- "843 Topics (1 per Table)" --> KB[(Disk Storage)]
+    end
+
+    subgraph "Consumer & Storage (Cloud)"
+        KB -- "Poll & Buffer" --> LC[kafka_consumer.py]
+        LC -- "Flush (Hour/Size)" --> PQ[PyArrow / Parquet]
+        PQ -- "Hive Partitioned" --> S3[(AWS S3: Bronze Layer)]
+    end
+
+    style K fill:#f96,stroke:#333,stroke-width:2px
+    style S3 fill:#232f3e,color:#fff
+    style C fill:#336791,color:#fff
