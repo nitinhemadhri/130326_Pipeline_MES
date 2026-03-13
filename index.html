@@ -1,35 +1,94 @@
-# 🚀 MES to S3 Data Pipeline (High-Performance Bridge)
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive MES Pipeline</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css"/>
+    <script>
+        mermaid.initialize({ startOnLoad: true, theme: 'dark', securityLevel: 'loose' });
+        
+        function showDetail(step) {
+            const details = {
+                'step1': {
+                    title: 'Step 1: The Extractor (Laptop)',
+                    body: '<b>Logic:</b> SELECT * FROM MES WHERE id > last_offset.<br><b>Action:</b> Syncs to Postgres and marks as <code>PENDING_KAFKA</code>.'
+                },
+                'step2': {
+                    title: 'Step 2: Triple Producers (Laptop)',
+                    body: '<b>Logic:</b> 3 Parallel workers claiming 5k rows each.<br><b>Format:</b> Wraps data into Unified Name Space (UNS) JSON payloads.'
+                },
+                'step3': {
+                    title: 'Step 3: Kafka Broker (Linux 179)',
+                    body: '<b>Storage:</b> Persists to <code>/tmp/kafka-logs</code>.<br><b>Scale:</b> 843 auto-created topics handling specific table streams.'
+                },
+                'step4': {
+                    title: 'Step 4: The Consumer (S3 Uploader)',
+                    body: '<b>Logic:</b> Buffers by topic. Flushes every hour or every 5 rows.<br><b>Output:</b> Snappy-compressed Parquet files sent to S3.'
+                }
+            };
+            
+            document.getElementById('detail-title').innerHTML = details[step].title;
+            document.getElementById('detail-body').innerHTML = details[step].body;
+            document.getElementById('detail-box').classList.remove('hidden');
+            document.getElementById('detail-box').classList.add('animate__fadeInUp');
+        }
+    </script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen">
 
-A robust, multi-producer ETL pipeline designed to migrate 14M+ rows from an on-premise MES Database to an AWS S3 Data Lake via Kafka and Parquet.
+    <div class="max-w-6xl mx-auto px-4 py-12">
+        <div class="text-center mb-12">
+            <h1 class="text-4xl font-extrabold text-blue-400 mb-2">MES ⮕ KAFKA ⮕ S3</h1>
+            <p class="text-slate-400 font-mono">Interactive Pipeline Architecture (2026 Edition)</p>
+        </div>
 
-## 📊 Pipeline Architecture
+        <div class="bg-slate-800 p-8 rounded-2xl shadow-2xl border border-slate-700 mb-8">
+            <div class="mermaid cursor-pointer">
+                graph LR
+                    S1[Step 1: Extract] --> S2[Step 2: Multi-Producer]
+                    S2 --> S3[Step 3: Kafka Broker]
+                    S3 --> S4[Step 4: S3 Consumer]
 
+                    click S1 "javascript:showDetail('step1')" "View Extraction Logic"
+                    click S2 "javascript:showDetail('step2')" "View Producer Logic"
+                    click S3 "javascript:showDetail('step3')" "View Broker Stats"
+                    click S4 "javascript:showDetail('step4')" "View S3 Formatting"
 
+                    style S1 fill:#1e293b,stroke:#3b82f6,stroke-width:2px
+                    style S2 fill:#1e293b,stroke:#3b82f6,stroke-width:2px
+                    style S3 fill:#1e293b,stroke:#f59e0b,stroke-width:2px
+                    style S4 fill:#1e293b,stroke:#10b981,stroke-width:2px
+            </div>
+            <p class="text-center text-xs text-slate-500 mt-4 uppercase tracking-widest italic">Click a node above to see logic details</p>
+        </div>
 
-```mermaid
-graph TD
-    subgraph "Local Environment (Laptop)"
-        A[(MES DB)] -- "Every 60s" --> B[04_pipeline.py]
-        B -- "SELECT > last_offset" --> C[(PostgreSQL Raw)]
-    end
+        <div id="detail-box" class="hidden bg-blue-900/30 border border-blue-500/50 p-6 rounded-xl animate__animated">
+            <h3 id="detail-title" class="text-xl font-bold text-blue-300 mb-2"></h3>
+            <p id="detail-body" class="text-slate-200 leading-relaxed"></p>
+        </div>
 
-    subgraph "Producer Layer (Parallel Execution)"
-        C -- "Atomic Claim (5k Batch)" --> P1[Producer 1]
-        C -- "Atomic Claim (5k Batch)" --> P2[Producer 2]
-        C -- "Atomic Claim (5k Batch)" --> P3[Producer 3]
-    end
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mt-8">
+            <div class="bg-slate-800 p-6 rounded-xl border border-slate-700">
+                <h4 class="text-sm font-bold text-slate-500 uppercase mb-4">Migration Math</h4>
+                <div class="space-y-2 font-mono text-sm text-green-400">
+                    <p>Total Rows: 14,000,000</p>
+                    <p>Batch Size: 15,000 (3 x 5k)</p>
+                    <p>Time to Complete: ~2 Hours</p>
+                </div>
+            </div>
+            <div class="bg-slate-800 p-6 rounded-xl border border-slate-700 text-sm">
+                <h4 class="text-sm font-bold text-slate-500 uppercase mb-4">Safety Guarantees</h4>
+                <ul class="list-disc list-inside text-slate-300 space-y-1">
+                    <li>Atomic Claim: No double-processing</li>
+                    <li>Deadlock: 2s Auto-Retry</li>
+                    <li>Parquet: Snappy compressed for 10x S3 savings</li>
+                </ul>
+            </div>
+        </div>
+    </div>
 
-    subgraph "Message Broker (Linux 179)"
-        P1 & P2 & P3 -- "UNS Payload" --> K{Kafka Broker}
-        K -- "843 Topics (1 per Table)" --> KB[(Disk Storage)]
-    end
-
-    subgraph "Consumer & Storage (Cloud)"
-        KB -- "Poll & Buffer" --> LC[kafka_consumer.py]
-        LC -- "Flush (Hour/Size)" --> PQ[PyArrow / Parquet]
-        PQ -- "Hive Partitioned" --> S3[(AWS S3: Bronze Layer)]
-    end
-
-    style K fill:#f96,stroke:#333,stroke-width:2px
-    style S3 fill:#232f3e,color:#fff
-    style C fill:#336791,color:#fff
+</body>
+</html>
